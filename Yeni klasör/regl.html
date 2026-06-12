@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <link rel="stylesheet" href="regl.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sera - Dönem & Sağlık Takibi</title>
+    <style>
+        
+        /* --- CSS & PASTEL RENK PALETİ --- */
+        :root {
+            --bg-color: #f7f3ef;       /* Yumuşak krem/bej background */
+            --primary-pastel: #e8c5c8; /* Soft gül kurusu */
+            --secondary-pastel: #d2e3d8; /* Rahatlatıcı pastel yeşil (Yumurtlama için) */
+            --text-color: #5c4f4f;     /* Koyu kahve/gri soft metin */
+            --accent-color: #ded0e3;   /* Pastel lavanta */
+            --white: #ffffff;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-color);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Dinamik Mouse Efekti için Element */
+        .cursor-follower {
+            position: fixed;
+            width: 15px;
+            height: 15px;
+            background: var(--primary-pastel);
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0.6;
+            transform: translate(-50%, -50%);
+            transition: transform 0.1s ease-out, width 0.2s, height 0.2s;
+            z-index: 9999;
+        }
+
+        /* --- ÜÇ ÇİZGİ MENÜ (SIDEBAR) --- */
+        .menu-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            font-size: 28px;
+            cursor: pointer;
+            z-index: 100;
+            background: var(--white);
+            padding: 10px 15px;
+            border-radius: 50%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            transition: 0.3s;
+        }
+        .menu-btn:hover { transform: scale(1.1); }
+
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: -320px;
+            width: 300px;
+            height: 100%;
+            background: var(--white);
+            box-shadow: 5px 0 15px rgba(0,0,0,0.1);
+            transition: 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+            z-index: 99;
+            padding: 80px 30px 30px 30px;
+        }
+        .sidebar.active { left: 0; }
+
+        .profile-section {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        .profile-img {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--accent-color);
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+        }
+        .btn-premium {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, var(--primary-pastel), var(--accent-color));
+            border: none;
+            border-radius: 25px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            transition: 0.3s;
+        }
+        .btn-premium:hover { transform: translateY(-3px); }
+
+        /* --- ANA İÇERİK --- */
+        .container {
+            max-width: 900px;
+            margin: 40px auto 60px;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--white);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.03);
+            transition: transform 0.3s ease;
+        }
+        .card:hover { transform: translateY(-5px); }
+
+        .full-width { grid-column: 1 / -1; }
+
+        h2 { margin-bottom: 20px; font-weight: 600; font-size: 1.4rem; }
+
+        /* --- YENİLENEN ÜST SAYAÇ ALANI --- */
+        
+        .countdown-box {
+            
+            text-align: center;
+            padding: 50px 20px;
+            background: linear-gradient(to bottom, #ffffff, #fdfbfb);
+        }
+        .countdown-box h2 {
+            font-size: 1.8rem;
+            margin-bottom: 15px;
+            letter-spacing: 0.5px;
+        }
+        .days-left {
+            font-size: 4.5rem;
+            font-weight: 800;
+            color: var(--primary-pastel);
+            animation: pulse 2s infinite;
+            line-height: 1;
+            margin-bottom: 10px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.02);
+        }
+        .countdown-box p {
+            font-size: 1.05rem;
+            opacity: 0.9;
+            
+        }
+        
+
+        /* Kırılan Kalp Tasarımı */
+        .heart-wrapper {
+            margin: 30px auto 10px;
+            width: 100px;
+            height: 90px;
+            position: relative;
+            cursor: pointer;
+        }
+        .heart-half {
+            width: 50px;
+            height: 80px;
+            background: var(--primary-pastel);
+            position: absolute;
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .heart-left {
+            left: 0;
+            border-radius: 50px 50px 0 50px;
+            transform-origin: right bottom;
+        }
+        .heart-right {
+            right: 0;
+            border-radius: 50px 50px 50px 0;
+            transform-origin: left bottom;
+        }
+        .heart-wrapper.broken .heart-left {
+            transform: rotate(-25deg) translateX(-15px);
+        }
+        .heart-wrapper.broken .heart-right {
+            transform: rotate(25deg) translateX(15px);
+        }
+        .motivation-text {
+            margin-top: 15px;
+            font-style: italic;
+            min-height: 40px;
+            color: #887474;
+            transition: opacity 0.3s;
+        }
+
+        /* --- TAKVİM VE BİLGİLER --- */
+        .calendar-mock {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            text-align: center;
+        }
+        .calendar-day {
+            padding: 10px 0;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            background: #faf7f5;
+        }
+        .day-regl { background-color: var(--primary-pastel); color: white; font-weight: bold;}
+        .day-ovulation { background-color: var(--secondary-pastel); font-weight: bold;}
+
+        /* --- AĞRI SKALASI --- */
+        .pain-scale {
+            display: flex;
+            justify-content: space-between;
+            margin: 20px 0;
+        }
+        .pain-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border: 2px solid var(--primary-pastel);
+            background: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .pain-btn.active, .pain-btn:hover {
+            background: var(--primary-pastel);
+            color: white;
+            transform: scale(1.1);
+        }
+        .advice-box {
+            padding: 12px;
+            background: #fdfaf6;
+            border-left: 4px solid var(--accent-color);
+            border-radius: 4px;
+            margin-top: 15px;
+            display: none;
+            
+        }
+
+        /* --- YENİ: VKE & EGZERSİZ MODÜLÜ TASARIMI --- */
+        .vke-inputs {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .input-group {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .input-group label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            opacity: 0.8;
+        }
+        .input-group input {
+            padding: 10px 15px;
+            border: 2px solid #eee;
+            border-radius: 12px;
+            outline: none;
+            font-size: 1rem;
+            background: #faf7f5;
+            transition: 0.3s;
+        }
+        .input-group input:focus {
+            border-color: var(--primary-pastel);
+        }
+        .btn-vke {
+            width: 100%;
+            padding: 12px;
+            background: var(--text-color);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-vke:hover {
+            background: #453939;
+        }
+        .vke-result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 12px;
+            background: #fdfaf6;
+            display: none;
+            border-left: 4px solid var(--primary-pastel);
+        }
+        .exercise-suggestion {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px dashed #ddd;
+        }
+
+        /* --- DÖNGÜ GEÇMİŞİ --- */
+        .history-list { list-style: none; }
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        /* Animasyonlar */
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="flower-bg-right"></div>
+
+    <div class="cursor-follower" id="follower"></div>
+
+    <div class="menu-btn" onclick="toggleSidebar()">☰</div>
+    <div class="sidebar" id="sidebar">
+        <div class="profile-section">
+            <div class="profile-img">🌸</div>
+            <h3>Ayşegül Yılmaz</h3>
+            <p style="font-size: 0.85rem; color: #999;">Premium Üye Değil</p>
+            <button class="btn-premium">✨ Premium'a Yükselt</button>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+        <p style="cursor:pointer; margin-bottom: 15px;">👤 Profili Düzenle</p>
+        <p style="cursor:pointer; margin-bottom: 15px;">⚙️ Bildirim Ayarları</p>
+        <p style="cursor:pointer; color: #d9534f;">🚪 Çıkış Yap</p>
+    </div>
+
+    <div class="container">
+        
+        <!-- Üstü Dolduran, Ortalanmış ve Büyütülmüş Döngü Durumu Kartı -->
+        <div class="card countdown-box full-width">
+            <h2>Döngü Durumu</h2>
+            <div class="days-left">5 Gün</div>
+            <p>Reglinize tahmini kalan süre</p>
+            
+            <div class="heart-wrapper" id="heart" onclick="breakHeart()">
+                <div class="heart-half heart-left"></div>
+                <div class="heart-half heart-right"></div>
+            </div>
+            <div class="motivation-text" id="motivation">Kalbe dokunarak bugünün motivasyon sözünü gör...</div>
+        </div>
+
+        <div class="card">
+            <h2>Mevcut Evreniz</h2>
+            <p style="font-size: 1.2rem; font-weight: bold; color: #a3b899; margin-bottom: 10px;">🌸 Luteal Faz (Yumurtlama Sonrası)</p>
+            <p><strong>Döngü Günü:</strong> 23. Gün / 28 Günlük Döngü</p>
+            <p style="margin-top: 15px; padding: 10px; background: var(--secondary-pastel); border-radius: 10px; font-size: 0.9rem;">
+                ⚠️ <strong>Hamile Kalma Olasılığı:</strong> Düşük. (En yüksek olasılık 12-16. günler arasındaydı).
+            </p>
+        </div>
+
+        <div class="card">
+            <h2>Haziran 2026</h2>
+            <div class="calendar-mock">
+                <div style="font-weight: bold;">P</div><div style="font-weight: bold;">S</div><div style="font-weight: bold;">Ç</div><div style="font-weight: bold;">P</div><div style="font-weight: bold;">C</div><div style="font-weight: bold;">C</div><div style="font-weight: bold;">P</div>
+                <div class="calendar-day">1</div><div class="calendar-day">2</div><div class="calendar-day">3</div><div class="calendar-day day-regl">4</div><div class="calendar-day day-regl">5</div><div class="calendar-day day-regl">6</div><div class="calendar-day day-regl">7</div>
+                <div class="calendar-day day-regl">8</div><div class="calendar-day">9</div><div class="calendar-day">10</div><div class="calendar-day">11</div><div class="calendar-day" style="border: 2px solid var(--primary-pastel)">12</div><div class="calendar-day">13</div><div class="calendar-day">14</div>
+                <div class="calendar-day day-ovulation">15</div><div class="calendar-day day-ovulation">16</div><div class="calendar-day day-ovulation">17</div><div class="calendar-day">18</div><div class="calendar-day">19</div><div class="calendar-day">20</div><div class="calendar-day">21</div>
+                <div class="calendar-day">22</div><div class="calendar-day">23</div><div class="calendar-day">24</div><div class="calendar-day">25</div><div class="calendar-day">26</div><div class="calendar-day">27</div><div class="calendar-day">28</div>
+            </div>
+            <div style="margin-top: 15px; font-size: 0.8rem; display: flex; gap: 10px;">
+                <span><span style="display:inline-block; width:12px; height:12px; background:var(--primary-pastel); border-radius:3px;"></span> Regl</span>
+                <span><span style="display:inline-block; width:12px; height:12px; background:var(--secondary-pastel); border-radius:3px;"></span> Yumurtlama</span>
+            </div>
+        </div>
+
+        <!-- YENİ: Vücut Kitle Endeksi & Egzersiz Önerici Modülü -->
+        <div class="card">
+            <h2>VKE & Egzersiz Önerici</h2>
+            <div class="vke-inputs">
+                <div class="input-group">
+                    <label for="vke-boy">Boy (cm)</label>
+                    <input type="number" id="vke-boy" placeholder="Örn: 165">
+                </div>
+                <div class="input-group">
+                    <label for="vke-kilo">Kilo (kg)</label>
+                    <input type="number" id="vke-kilo" placeholder="Örn: 58">
+                </div>
+            </div>
+            <button class="btn-vke" onclick="calculateVKE()">Hesapla & Egzersiz Öner</button>
+            
+            <div class="vke-result-box" id="vkeResultBox">
+                <p><strong>Vücut Kitle Endeksiniz:</strong> <span id="vkeValue" style="font-weight: bold; color: var(--primary-pastel);">21.3</span></p>
+                <p><strong>Durum:</strong> <span id="vkeStatus" style="font-weight: bold;">Normal Kilolu</span></p>
+                <div class="exercise-suggestion" id="vkeExercise"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Regliniz nasıl geçiyor?</h2>
+            <p>Bugünkü ağrı durumunuzu puanlayın:</p>
+            <div class="pain-scale">
+                <button class="pain-btn" onclick="selectPain(1, this)">1</button>
+                <button class="pain-btn" onclick="selectPain(2, this)">2</button>
+                <button class="pain-btn" onclick="selectPain(3, this)">3</button>
+                <button class="pain-btn" onclick="selectPain(4, this)">4</button>
+                <button class="pain-btn" onclick="selectPain(5, this)">5</button>
+            </div>
+            <div class="advice-box" id="adviceBox"></div>
+        </div>
+
+        <div class="card full-width">
+            <h2>Döngü Geçmişiniz</h2>
+            <ul class="history-list">
+                <li class="history-item"><span>Mayıs 2026</span> <span>28 Gün Sürdü (5 Gün Regl)</span></li>
+                <li class="history-item"><span>Nisan 2026</span> <span>29 Gün Sürdü (6 Gün Regl)</span></li>
+                <li class="history-item"><span>Mart 2026</span> <span>27 Gün Sürdü (5 Gün Regl)</span></li>
+            </ul>
+        </div>
+
+    </div>
+
+    <script>
+        // 1. Dinamik Mouse Hareketi Efekti
+        const follower = document.getElementById('follower');
+        document.addEventListener('mousemove', (e) => {
+            follower.style.left = e.clientX + 'px';
+            follower.style.top = e.clientY + 'px';
+        });
+
+        function applyCursorEffects() {
+            document.querySelectorAll('button, .heart-wrapper, .menu-btn, .pain-btn').forEach(item => {
+                item.addEventListener('mouseenter', () => {
+                    follower.style.width = '30px';
+                    follower.style.height = '30px';
+                    follower.style.background = 'var(--accent-color)';
+                });
+                item.addEventListener('mouseleave', () => {
+                    follower.style.width = '15px';
+                    follower.style.height = '15px';
+                    follower.style.background = 'var(--primary-pastel)';
+                });
+            });
+        }
+        applyCursorEffects();
+
+        // 2. Sol Üç Çizgi Menü Aç/Kapat
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+
+        document.addEventListener('click', function(event) {
+            const sidebar = document.getElementById('sidebar');
+            const menuBtn = document.querySelector('.menu-btn');
+            if (!sidebar.contains(event.target) && event.target !== menuBtn && sidebar.classList.contains('active')) {
+                sidebar.classList.remove('active');
+            }
+        });
+
+        // 3. Kalp Kırılma ve Motivasyon Sözü Efekti
+        const quotes = [
+            "Bugün kendine nazik davran, harika bir iş çıkarıyorsun! ✨",
+            "Bedenini dinle, dinlenmek de bir üretkenliktir. 🌸",
+            "Güçlüsün, zarifsin ve her gün yeni bir başlangıçtır. 💫",
+            "Kendine sıcak bir bitki çayı yap ve derin bir nefes al. ☕",
+            "Bugün hissettiğin her duygu çok normal, sen çok değerlisin. ❤️"
+        ];
+
+        function breakHeart() {
+            const heart = document.getElementById('heart');
+            const motivation = document.getElementById('motivation');
+            
+            heart.classList.toggle('broken');
+            
+            if(heart.classList.contains('broken')) {
+                const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
+                motivation.style.opacity = 0;
+                setTimeout(() => {
+                    motivation.innerText = randomQuote;
+                    motivation.style.opacity = 1;
+                }, 200);
+            } else {
+                motivation.innerText = "Kalbe dokunarak bugünün motivasyon sözünü gör...";
+            }
+        }
+
+        // 4. Ağrı Skalası ve Tavsiye Sistemi
+        function selectPain(score, element) {
+            document.querySelectorAll('.pain-btn').forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+
+            const adviceBox = document.getElementById('adviceBox');
+            adviceBox.style.display = 'block';
+
+            let advice = "";
+            switch(score) {
+                case 1:
+                    advice = "🌿 Harika! Bugün enerjin yerinde. Bol bol su içmeyi unutma ve günün tadını çıkar.";
+                    break;
+                case 2:
+                    advice = "💧 Hafif bir rahatsızlık normaldir. Vücudunu susuz bırakma, hafif yürüyüşler iyi gelebilir.";
+                    break;
+                case 3:
+                    advice = "🍵 Orta düzey ağrı için bitki çayları (özellikle papatya veya zencefil) ve ılık bir duş rahatlatabilir.";
+                    break;
+                case 4:
+                    advice = "🌸 Ağrın biraz yoğun. Kendine zaman ayır, dinlen ve sıcak su torbası kullanmayı dene. Su içmeyi de ihmal etme.";
+                    break;
+                case 5:
+                    advice = "🛏️ Çok yoğun ağrı durumunda uzanıp dinlenmelisin. Eğer ağrın çok sıra dışıysa doktoruna danışmayı ve bol su tüketmeyi unutma.";
+                    break;
+            }
+            adviceBox.innerHTML = advice;
+        }
+
+        // 5. YENİ: VKE Hesaplama ve Egzersiz Fonksiyonu
+        function calculateVKE() {
+            const boyCm = document.getElementById('vke-boy').value;
+            const kilo = document.getElementById('vke-kilo').value;
+            const resultBox = document.getElementById('vkeResultBox');
+            const vkeValueSpan = document.getElementById('vkeValue');
+            const vkeStatusSpan = document.getElementById('vkeStatus');
+            const vkeExerciseDiv = document.getElementById('vkeExercise');
+
+            if (!boyCm || !kilo || boyCm <= 0 || kilo <= 0) {
+                alert("Lütfen boy ve kilo değerlerini doğru giriniz.");
+                return;
+            }
+
+            const boyM = boyCm / 100;
+            const vke = (kilo / (boyM * boyM)).toFixed(1);
+            
+            vkeValueSpan.innerText = vke;
+            resultBox.style.display = 'block';
+
+            let status = "";
+            let exerciseAdvice = "";
+
+            if (vke < 18.5) {
+                status = "Düşük Kilolu";
+                exerciseAdvice = "🧘 <strong>Öneri:</strong> Kas kütleni nazikçe korumak ve güçlenmek için hafif direnç (pilates bantları) egzersizleri ve esneklik odaklı Hatha Yoga tercih edebilirsin. Vücudunu çok yormamaya özen göster.";
+            } else if (vke >= 18.5 && vke < 25) {
+                status = "Normal Kilolu";
+                exerciseAdvice = "🏃‍♀️ <strong>Öneri:</strong> Formunu ve enerjini korumak için haftada 3 gün 30 dakikalık tempolu yürüyüşler, hafif kardiyo veya dinamik Vinyasa Yoga akışları harika bir tercih olacaktır.";
+            } else if (vke >= 25 && vke < 30) {
+                status = "Fazla Kilolu";
+                exerciseAdvice = "🚴‍♀️ <strong>Öneri:</strong> Eklemlerini zorlamadan kalori yakımını desteklemek için düşük tempolu uzun yürüyüşler, eliptik bisiklet veya pelvik tabanı güçlendiren klinik pilates hareketleri uygulayabilirsin.";
+            } else {
+                status = "Obez";
+                exerciseAdvice = "🚶‍♀️ <strong>Öneri:</strong> Bedenini yormadan hareket alanını genişletmek için su içi egzersizleri (yüzme), düz yolda sakin yürüyüşler ve eklemleri koruyan Yin Yoga (esneme) pratikleri başlangıç için çok güvenlidir.";
+            }
+
+            vkeStatusSpan.innerText = status;
+            vkeExerciseDiv.innerHTML = exerciseAdvice;
+        }
+        
+    </script>
+    <!-- YENİ: Günlük Astroloji Yorumu Kartı -->
+<div class="card" id="astroCard" style="display: none;">
+    <h2>Günlük Astroloji Analizi</h2>
+    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px;">
+        <div id="zodiacSignIcon" style="font-size: 2.5rem; background: var(--accent-color); width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">✨</div>
+        <div>
+            <h3 id="zodiacSignName" style="font-weight: 600;">Burcunuz</h3>
+            <p style="font-size: 0.85rem; opacity: 0.8;">Gezegenlerin bugünkü mesajı</p>
+        </div>
+    </div>
+    <p id="zodiacComment" style="line-height: 1.5; font-style: italic; background: #faf7f5; padding: 15px; border-radius: 12px; border-left: 4px solid var(--accent-color);">
+        Profilinden doğum tarihini kaydederek günlük burç yorumunu görebilirsin.
+    </p>
+</div>
+    <!-- PROFIL MODAL (PENCERESİ) -->
+<div id="profileModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 1000; justify-content: center; align-items: center;">
+    <div class="card" style="width: 90%; max-width: 450px; background: var(--white); padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); position: relative;">
+        
+        <h2 style="margin-bottom: 5px;">Profil Bilgileri</h2>
+        <p style="font-size: 0.9rem; margin-bottom: 20px; opacity: 0.8;">Bilgilerini güncelleyerek uygulamayı kişiselleştir.</p>
+        
+        <div class="input-group" style="margin-bottom: 15px;">
+            <label>Adınız Soyadınız</label>
+            <input type="text" id="prof-ad" value="Ayşegül Yılmaz">
+            <div class="input-group" style="margin-bottom: 15px;">
+    <label>Doğum Tarihi</label>
+    <input type="date" id="prof-dogum">
+</div>
+        </div>
+
+        <div class="vke-inputs" style="margin-bottom: 15px;">
+            <div class="input-group">
+                <label>Boy (cm)</label>
+                <input type="number" id="prof-boy" placeholder="165">
+            </div>
+            <div class="input-group">
+                <label>Kilo (kg)</label>
+                <input type="number" id="prof-kilo" placeholder="58">
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 25px;">
+            <button class="btn-vke" onclick="saveProfile()" style="background: var(--primary-pastel); color: white; flex: 2;">Değişiklikleri Kaydet</button>
+            <button class="btn-vke" onclick="toggleProfileModal()" style="background: #eee; color: var(--text-color); flex: 1;">Kapat</button>
+        </div>
+    </div>
+</div>
+<script src="script.js">
+    // Mevcut saveProfile fonksiyonunu bu şekilde güncelle:
+function saveProfile() {
+    const ad = document.getElementById('prof-ad').value;
+    const boy = document.getElementById('prof-boy').value;
+    const kilo = document.getElementById('prof-kilo').value;
+    const dogum = document.getElementById('prof-dogum').value; // Yeni alan
+
+    if(!ad) {
+        alert("Lütfen bir isim giriniz.");
+        return;
+    }
+
+    // Hafızaya Kaydet
+    localStorage.setItem('user_name', ad);
+    localStorage.setItem('user_height', boy);
+    localStorage.setItem('user_weight', kilo);
+    localStorage.setItem('user_birthday', dogum); // Yeni alan
+
+    // Sidebar güncelleme
+    document.querySelector('.sidebar h3').innerText = ad;
+    
+    if(boy) document.getElementById('vke-boy').value = boy;
+    if(kilo) document.getElementById('vke-kilo').value = kilo;
+
+    // Burç hesapla ve kartı güncelle
+    const burc = getZodiacSign(dogum);
+    updateAstroCard(burc);
+
+    alert("Profil bilgilerin ve burç analizin başarıyla güncellendi! ✨");
+    toggleProfileModal();
+}
+
+// Mevcut DOMContentLoaded (Sayfa Yüklenme) olayını bu şekilde güncelle:
+window.addEventListener('DOMContentLoaded', () => {
+    const savedName = localStorage.getItem('user_name');
+    const savedHeight = localStorage.getItem('user_height');
+    const savedWeight = localStorage.getItem('user_weight');
+    const savedBirthday = localStorage.getItem('user_birthday'); // Yeni alan
+
+    if (savedName) {
+        document.getElementById('prof-ad').value = savedName;
+        document.querySelector('.sidebar h3').innerText = savedName;
+    }
+    if (savedHeight) {
+        document.getElementById('prof-boy').value = savedHeight;
+        document.getElementById('vke-boy').value = savedHeight;
+    }
+    if (savedWeight) {
+        document.getElementById('prof-kilo').value = savedWeight;
+        document.getElementById('vke-kilo').value = savedWeight;
+    }
+    if (savedBirthday) {
+        document.getElementById('prof-dogum').value = savedBirthday;
+        const burc = getZodiacSign(savedBirthday);
+        updateAstroCard(burc); // Burç yorumunu otomatik getirir
+    }
+    
+    // Mouse efektlerini tekrar uygula
+    applyCursorEffects();
+});
+</script>
+
+</body>
+
+</html>
